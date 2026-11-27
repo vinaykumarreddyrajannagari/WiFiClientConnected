@@ -2,6 +2,7 @@ package com.example.wificlientsconnected
 
 import android.content.Context
 import android.net.nsd.NsdManager
+import android.os.Build
 import android.net.nsd.NsdServiceInfo
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -42,7 +43,7 @@ class MdnsDiscovery(context: Context) {
         withTimeoutOrNull(durationMs) {
             for ((info, type) in pending) {
                 resolve(info)?.let { resolved ->
-                    val ip = resolved.host as? Inet4Address ?: return@let
+                    val ip = ipv4Of(resolved) ?: return@let
                     onName(ip.hostAddress!!, resolved.serviceName, type)
                 }
             }
@@ -55,6 +56,12 @@ class MdnsDiscovery(context: Context) {
     private val pending = kotlinx.coroutines.channels.Channel<Pair<NsdServiceInfo, String>>(
         kotlinx.coroutines.channels.Channel.UNLIMITED
     )
+
+    // `host` is deprecated from API 34 in favor of `hostAddresses`, which can list several addresses.
+    @Suppress("DEPRECATION")
+    private fun ipv4Of(info: NsdServiceInfo): Inet4Address? =
+        if (Build.VERSION.SDK_INT >= 34) info.hostAddresses.filterIsInstance<Inet4Address>().firstOrNull()
+        else info.host as? Inet4Address
 
     @Suppress("DEPRECATION")
     private suspend fun resolve(info: NsdServiceInfo): NsdServiceInfo? = resolveLock.withLock {
